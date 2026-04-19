@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visual Integral Approximator</title>
+  <style>
+    :root {
+      --bg: #07111f;
+      --bg-2: #0b1830;
+      --panel: rgba(10, 23, 43, 0.82);
+      --panel-strong: rgba(14, 31, 57, 0.96);
+      --text: #e7eefc;
+      --muted: #9eb1d3;
+      --line: rgba(112, 147, 204, 0.28);
+      --grid: rgba(112, 147, 204, 0.18);
+      --axis: rgba(186, 205, 241, 0.74);
+      --curve: #7cc7ff;
+      --positive-fill: rgba(104, 176, 255, 0.36);
+      --positive-stroke: rgba(143, 205, 255, 0.92);
+      --negative-fill: rgba(255, 157, 118, 0.28);
+      --negative-stroke: rgba(255, 184, 136, 0.92);
+      --sample-point: #f8fbff;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+      --radius: 24px;
+      --control-radius: 16px;
+      --accent: #77a8ff;
+      --accent-soft: rgba(119, 168, 255, 0.15);
+      --stat-bg: linear-gradient(180deg, rgba(15, 31, 58, 0.96), rgba(10, 22, 41, 0.96));
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(89, 143, 255, 0.18), transparent 26%),
+        radial-gradient(circle at top right, rgba(28, 90, 195, 0.22), transparent 28%),
+        radial-gradient(circle at bottom center, rgba(85, 138, 245, 0.10), transparent 34%),
+        linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 100%);
+    }
+
+    .page {
+      width: min(1080px, calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 42px;
+    }
+
+    h1 {
+      margin: 0 0 20px;
+      text-align: center;
+      font-size: clamp(2rem, 2.2vw + 1.35rem, 3rem);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 760;
+      color: #f7fbff;
+      text-shadow: 0 10px 28px rgba(9, 21, 40, 0.45);
+    }
+
+    .control-card,
+    .plot-card,
+    .info-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+      backdrop-filter: blur(14px);
+    }
+
+    .control-card {
+      width: min(900px, 100%);
+      margin: 0 auto 22px;
+      padding: 22px 24px;
+    }
+
+    .control-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    .control-row {
+      display: grid;
+      grid-template-columns: minmax(175px, 210px) 1fr auto;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .control-row.compact {
+      grid-template-columns: minmax(175px, 210px) 1fr;
+    }
+
+    .control-row label,
+    .readonly-label {
+      font-size: 0.98rem;
+      font-weight: 640;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .control-row select,
+    .control-row input[type="range"] {
+      width: 100%;
+    }
+
+    .control-row select {
+      appearance: none;
+      border: 1px solid var(--line);
+      border-radius: var(--control-radius);
+      background: linear-gradient(180deg, rgba(19, 39, 71, 0.98), rgba(13, 28, 52, 0.98));
+      color: var(--text);
+      padding: 12px 42px 12px 14px;
+      font-size: 0.98rem;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.03), 0 8px 20px rgba(0,0,0,0.18);
+      background-image:
+        linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+        linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+      background-position:
+        calc(100% - 20px) calc(50% - 3px),
+        calc(100% - 14px) calc(50% - 3px);
+      background-size: 6px 6px, 6px 6px;
+      background-repeat: no-repeat;
+    }
+
+    .control-row input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .control-row input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(85, 126, 210, 0.55), rgba(133, 182, 255, 0.32));
+    }
+
+    .control-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      margin-top: -6px;
+      border: 0;
+      border-radius: 50%;
+      background: #f7fbff;
+      box-shadow: 0 0 0 4px rgba(119, 168, 255, 0.22);
+    }
+
+    .control-row input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(85, 126, 210, 0.55), rgba(133, 182, 255, 0.32));
+    }
+
+    .control-row input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border: 0;
+      border-radius: 50%;
+      background: #f7fbff;
+      box-shadow: 0 0 0 4px rgba(119, 168, 255, 0.22);
+    }
+
+    .value-chip {
+      min-width: 90px;
+      text-align: center;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(119, 168, 255, 0.16);
+      color: #cfe0ff;
+      font-size: 0.92rem;
+      font-variant-numeric: tabular-nums;
+      font-weight: 640;
+      letter-spacing: 0.01em;
+    }
+
+    .readonly-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 2px 2px 0;
+    }
+
+    .readonly-meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+      letter-spacing: -0.01em;
+    }
+
+    .plot-card {
+      width: min(780px, 100%);
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .plot-shell {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+    }
+
+    #plot {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .info-card {
+      width: min(780px, 100%);
+      margin: 20px auto 0;
+      padding: 22px 24px;
+      text-align: center;
+    }
+
+    .info-heading {
+      margin: 0 0 10px;
+      font-size: 0.9rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .info-method {
+      margin: 0 0 12px;
+      font-size: 1.12rem;
+      font-weight: 720;
+      letter-spacing: -0.01em;
+      color: #f5f8ff;
+    }
+
+    .formula-line {
+      margin: 0 0 16px;
+      padding: 14px 18px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(13, 29, 54, 0.92), rgba(9, 21, 40, 0.92));
+      border: 1px solid rgba(112, 147, 204, 0.22);
+      color: #f5f8ff;
+      font-size: clamp(0.98rem, 0.48vw + 0.88rem, 1.08rem);
+      line-height: 1.5;
+      letter-spacing: -0.01em;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .stat {
+      padding: 16px 14px;
+      border-radius: 18px;
+      background: var(--stat-bg);
+      border: 1px solid rgba(112, 147, 204, 0.22);
+      text-align: center;
+    }
+
+    .stat-label {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 0.84rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .stat-value {
+      margin: 0;
+      color: #f7fbff;
+      font-size: clamp(1.05rem, 0.7vw + 0.95rem, 1.28rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      word-break: break-word;
+    }
+
+    .plot-label {
+      font-size: 15px;
+      fill: var(--text);
+      font-weight: 620;
+    }
+
+    @media (max-width: 720px) {
+      .page {
+        width: min(100vw - 18px, 1080px);
+        padding-top: 18px;
+      }
+
+      .control-card,
+      .plot-card,
+      .info-card {
+        border-radius: 18px;
+      }
+
+      .control-card {
+        padding: 16px;
+      }
+
+      .control-row,
+      .control-row.compact {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .readonly-row {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .value-chip {
+        justify-self: start;
+      }
+
+      .info-card {
+        padding: 16px;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <h1>Visual Integral Approximator</h1>
+
+    <section class="control-card" aria-label="Controls">
+      <div class="control-grid">
+        <div class="control-row compact">
+          <label for="functionSelect">Function Selector</label>
+          <select id="functionSelect"></select>
+        </div>
+
+        <div class="control-row compact">
+          <label for="methodSelect">Integration Method</label>
+          <select id="methodSelect"></select>
+        </div>
+
+        <div class="control-row">
+          <label for="nSlider">n (subdivisions)</label>
+          <input id="nSlider" type="range" min="1" max="32" step="1" />
+          <span class="value-chip" id="nValue">6</span>
+        </div>
+
+        <div class="readonly-row">
+          <div>
+            <div class="readonly-label">Δx</div>
+          </div>
+          <span class="value-chip" id="dxValue">0.000000</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="plot-card">
+      <div class="plot-shell">
+        <svg id="plot" viewBox="0 0 760 760" role="img" aria-label="Function plot with integral approximation shapes"></svg>
+      </div>
+    </section>
+
+    <section class="info-card" aria-live="polite">
+      <p class="info-heading">Current Approximation</p>
+      <p class="info-method" id="methodReadout">Left Riemann Sum</p>
+      <p class="formula-line" id="formulaLine"></p>
+      <div class="stats-grid">
+        <div class="stat">
+          <p class="stat-label">Approximation</p>
+          <p class="stat-value" id="approxValue">0.000000</p>
+        </div>
+        <div class="stat">
+          <p class="stat-label">Exact Value</p>
+          <p class="stat-value" id="exactValue">0.000000</p>
+        </div>
+        <div class="stat">
+          <p class="stat-label">Absolute Error</p>
+          <p class="stat-value" id="errorValue">0.000000</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const SVG_SIZE = 760;
+      const MARGIN = { top: 42, right: 42, bottom: 58, left: 66 };
+      const PLOT_LEFT = MARGIN.left;
+      const PLOT_TOP = MARGIN.top;
+      const PLOT_WIDTH = SVG_SIZE - MARGIN.left - MARGIN.right;
+      const PLOT_HEIGHT = SVG_SIZE - MARGIN.top - MARGIN.bottom;
+      const PLOT_RIGHT = PLOT_LEFT + PLOT_WIDTH;
+      const PLOT_BOTTOM = PLOT_TOP + PLOT_HEIGHT;
+      const EPS = 1e-9;
+
+      const PRESETS = [
+        {
+          id: 'linear',
+          displayLabel: 'Linear: y=x+1',
+          a: 0,
+          b: 4,
+          exactIntegral: 12,
+          evaluate: x => x + 1,
+          view: { xMin: -0.4, xMax: 4.4, yMin: -0.5, yMax: 5.5 }
+        },
+        {
+          id: 'quadratic',
+          displayLabel: 'Quadratic: y=x^2',
+          a: 0,
+          b: 3,
+          exactIntegral: 9,
+          evaluate: x => x * x,
+          view: { xMin: -0.3, xMax: 3.3, yMin: -0.5, yMax: 9.8 }
+        },
+        {
+          id: 'sine',
+          displayLabel: 'Sine: y=sin(x)',
+          a: 0,
+          b: Math.PI,
+          exactIntegral: 2,
+          evaluate: x => Math.sin(x),
+          view: { xMin: -0.2, xMax: Math.PI + 0.2, yMin: -0.2, yMax: 1.2 }
+        },
+        {
+          id: 'absolute',
+          displayLabel: 'Absolute value: y=|x|',
+          a: -2,
+          b: 2,
+          exactIntegral: 4,
+          evaluate: x => Math.abs(x),
+          view: { xMin: -2.4, xMax: 2.4, yMin: -0.3, yMax: 2.4 }
+        },
+        {
+          id: 'cubic',
+          displayLabel: 'Cubic: y=x^3-x',
+          a: -1.5,
+          b: 1.5,
+          exactIntegral: 0,
+          evaluate: x => x * x * x - x,
+          view: { xMin: -1.8, xMax: 1.8, yMin: -2.2, yMax: 2.2 }
+        }
+      ];
+
+      const METHODS = [
+        {
+          id: 'left',
+          label: 'Left Riemann Sum',
+          formulaText: 'Δx · [f(x₀) + f(x₁) + … + f(xₙ₋₁)]'
+        },
+        {
+          id: 'right',
+          label: 'Right Riemann Sum',
+          formulaText: 'Δx · [f(x₁) + f(x₂) + … + f(xₙ)]'
+        },
+        {
+          id: 'midpoint',
+          label: 'Midpoint Rule',
+          formulaText: 'Δx · [f(x₀ + Δx/2) + f(x₁ + Δx/2) + … + f(xₙ₋₁ + Δx/2)]'
+        },
+        {
+          id: 'trapezoidal',
+          label: 'Trapezoidal Rule',
+          formulaText: '(Δx / 2) · [f(x₀) + 2(f(x₁) + … + f(xₙ₋₁)) + f(xₙ)]'
+        },
+        {
+          id: 'simpson',
+          label: "Simpson's Rule",
+          formulaText: '(Δx / 3) · [f(x₀) + 4(f(x₁) + f(x₃) + … + f(xₙ₋₁)) + 2(f(x₂) + f(x₄) + … + f(xₙ₋₂)) + f(xₙ)]'
+        }
+      ];
+
+      const state = {
+        presetId: PRESETS[0].id,
+        methodId: METHODS[0].id,
+        n: 6
+      };
+
+      const functionSelect = document.getElementById('functionSelect');
+      const methodSelect = document.getElementById('methodSelect');
+      const nSlider = document.getElementById('nSlider');
+      const nValue = document.getElementById('nValue');
+      const dxValue = document.getElementById('dxValue');
+      const methodReadout = document.getElementById('methodReadout');
+      const formulaLine = document.getElementById('formulaLine');
+      const approxValue = document.getElementById('approxValue');
+      const exactValue = document.getElementById('exactValue');
+      const errorValue = document.getElementById('errorValue');
+      const svg = document.getElementById('plot');
+
+      PRESETS.forEach(preset => {
+        const option = document.createElement('option');
+        option.value = preset.id;
+        option.textContent = preset.displayLabel;
+        functionSelect.appendChild(option);
+      });
+
+      METHODS.forEach(method => {
+        const option = document.createElement('option');
+        option.value = method.id;
+        option.textContent = method.label;
+        methodSelect.appendChild(option);
+      });
+
+      function getPreset() {
+        return PRESETS.find(preset => preset.id === state.presetId);
+      }
+
+      function getMethod() {
+        return METHODS.find(method => method.id === state.methodId);
+      }
+
+      function clamp(value, min, max) {
+        return Math.min(Math.max(value, min), max);
+      }
+
+      function enforceValidN(methodId, proposedN) {
+        let n = Math.round(Number(proposedN));
+        n = clamp(Number.isFinite(n) ? n : 6, 1, 32);
+
+        // Simpson's Rule needs an even number of subintervals and at least 2.
+        // We silently snap to the nearest valid even n instead of surfacing an error.
+        if (methodId === 'simpson') {
+          if (n < 2) n = 2;
+          if (n % 2 !== 0) n = clamp(Math.round(n / 2) * 2, 2, 32);
+          if (n % 2 !== 0) n = clamp(n + 1, 2, 32);
+        }
+
+        return n;
+      }
+
+      function formatNumber(value) {
+        const safe = Math.abs(value) < 5e-13 ? 0 : value;
+        return safe.toFixed(6);
+      }
+
+      function formatIntervalValue(value) {
+        const isPi = Math.abs(value - Math.PI) < 1e-10;
+        if (isPi) return 'π';
+        return Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/\.000$/, '');
+      }
+
+      function xToSvg(x, view) {
+        return PLOT_LEFT + ((x - view.xMin) / (view.xMax - view.xMin)) * PLOT_WIDTH;
+      }
+
+      function yToSvg(y, view) {
+        return PLOT_TOP + ((view.yMax - y) / (view.yMax - view.yMin)) * PLOT_HEIGHT;
+      }
+
+      function createSvgElement(name, attrs = {}) {
+        const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+        Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
+        return element;
+      }
+
+      function makePath(points) {
+        if (!points.length) return '';
+        let d = `M ${points[0][0].toFixed(3)} ${points[0][1].toFixed(3)}`;
+        for (let i = 1; i < points.length; i += 1) {
+          d += ` L ${points[i][0].toFixed(3)} ${points[i][1].toFixed(3)}`;
+        }
+        return d;
+      }
+
+      function uniquePoints(points) {
+        const result = [];
+        points.forEach(point => {
+          const exists = result.some(existing => Math.abs(existing.x - point.x) < 1e-8 && Math.abs(existing.y - point.y) < 1e-8);
+          if (!exists) result.push(point);
+        });
+        return result;
+      }
+
+      function buildApproximation(preset, methodId, n) {
+        const f = preset.evaluate;
+        const a = preset.a;
+        const b = preset.b;
+        const dx = (b - a) / n;
+        const nodes = Array.from({ length: n + 1 }, (_, i) => a + i * dx);
+        const shapes = [];
+        const samples = [];
+        let approximation = 0;
+
+        if (methodId === 'left') {
+          for (let i = 0; i < n; i += 1) {
+            const x0 = nodes[i];
+            const x1 = nodes[i + 1];
+            const y = f(x0);
+            approximation += y * dx;
+            shapes.push({ kind: 'rectangle', x0, x1, y });
+            samples.push({ x: x0, y });
+          }
+        } else if (methodId === 'midpoint') {
+          for (let i = 0; i < n; i += 1) {
+            const x0 = nodes[i];
+            const x1 = nodes[i + 1];
+            const xMid = x0 + dx / 2;
+            const yMid = f(xMid);
+            approximation += yMid * dx;
+            shapes.push({ kind: 'rectangle', x0, x1, y: yMid });
+            samples.push({ x: xMid, y: yMid });
+          }
+        } else if (methodId === 'trapezoidal') {
+          for (let i = 0; i < n; i += 1) {
+            const x0 = nodes[i];
+            const x1 = nodes[i + 1];
+            const y0 = f(x0);
+            const y1 = f(x1);
+            approximation += ((y0 + y1) * dx) / 2;
+            shapes.push({ kind: 'linear', x0, x1, y0, y1 });
+            samples.push({ x: x0, y: y0 }, { x: x1, y: y1 });
+          }
+        } else if (methodId === 'simpson') {
+          // Local quadratic strips are built pair-by-pair over [x_{2k}, x_{2k+2}].
+          // The same coefficients power both the numeric approximation and the SVG fill.
+          for (let i = 0; i < n; i += 2) {
+            const x0 = nodes[i];
+            const x1 = nodes[i + 1];
+            const x2 = nodes[i + 2];
+            const y0 = f(x0);
+            const y1 = f(x1);
+            const y2 = f(x2);
+            approximation += (dx / 3) * (y0 + 4 * y1 + y2);
+            shapes.push({
+              kind: 'quadratic',
+              x0,
+              x2,
+              dx,
+              tA: 0.5 * y0 - y1 + 0.5 * y2,
+              tB: -1.5 * y0 + 2 * y1 - 0.5 * y2,
+              tC: y0
+            });
+            samples.push({ x: x0, y: y0 }, { x: x1, y: y1 }, { x: x2, y: y2 });
+          }
+        } else if (methodId === 'right') {
+          for (let i = 0; i < n; i += 1) {
+            const x0 = nodes[i];
+            const x1 = nodes[i + 1];
+            const y = f(x1);
+            approximation += y * dx;
+            shapes.push({ kind: 'rectangle', x0, x1, y });
+            samples.push({ x: x1, y });
+          }
+        }
+
+        return {
+          approximation,
+          dx,
+          shapes,
+          samples: uniquePoints(samples),
+          methodLabel: getMethod().label,
+          formulaText: getMethod().formulaText
+        };
+      }
+
+      function evaluateShapeAt(shape, x) {
+        if (shape.kind === 'rectangle') return shape.y;
+        if (shape.kind === 'linear') {
+          const t = (x - shape.x0) / (shape.x1 - shape.x0);
+          return shape.y0 + (shape.y1 - shape.y0) * t;
+        }
+        if (shape.kind === 'quadratic') {
+          const t = (x - shape.x0) / shape.dx;
+          return shape.tA * t * t + shape.tB * t + shape.tC;
+        }
+        return 0;
+      }
+
+      function getShapeDomain(shape) {
+        if (shape.kind === 'rectangle') return [shape.x0, shape.x1];
+        if (shape.kind === 'linear') return [shape.x0, shape.x1];
+        return [shape.x0, shape.x2];
+      }
+
+      function getShapeRoots(shape) {
+        if (shape.kind === 'rectangle') return [];
+
+        if (shape.kind === 'linear') {
+          const dy = shape.y1 - shape.y0;
+          if (Math.abs(dy) < EPS) return [];
+          const t = -shape.y0 / dy;
+          if (t > EPS && t < 1 - EPS) {
+            return [shape.x0 + t * (shape.x1 - shape.x0)];
+          }
+          return [];
+        }
+
+        const roots = [];
+        const { tA, tB, tC } = shape;
+
+        if (Math.abs(tA) < EPS) {
+          if (Math.abs(tB) < EPS) return roots;
+          const t = -tC / tB;
+          if (t > EPS && t < 2 - EPS) roots.push(shape.x0 + t * shape.dx);
+          return roots;
+        }
+
+        const discriminant = tB * tB - 4 * tA * tC;
+        if (discriminant < -EPS) return roots;
+        const sqrtDisc = Math.sqrt(Math.max(discriminant, 0));
+        const t1 = (-tB - sqrtDisc) / (2 * tA);
+        const t2 = (-tB + sqrtDisc) / (2 * tA);
+        [t1, t2].forEach(t => {
+          if (t > EPS && t < 2 - EPS) roots.push(shape.x0 + t * shape.dx);
+        });
+        return Array.from(new Set(roots.map(root => root.toFixed(12)))).map(Number);
+      }
+
+      function sampleTopBoundary(shape, xStart, xEnd) {
+        if (shape.kind === 'rectangle') {
+          return [
+            [xStart, shape.y],
+            [xEnd, shape.y]
+          ];
+        }
+
+        if (shape.kind === 'linear') {
+          return [
+            [xStart, evaluateShapeAt(shape, xStart)],
+            [xEnd, evaluateShapeAt(shape, xEnd)]
+          ];
+        }
+
+        const points = [];
+        const count = 28;
+        for (let i = 0; i <= count; i += 1) {
+          const t = i / count;
+          const x = xStart + (xEnd - xStart) * t;
+          points.push([x, evaluateShapeAt(shape, x)]);
+        }
+        return points;
+      }
+
+      function buildSignedShapeSegments(shape) {
+        const [domainStart, domainEnd] = getShapeDomain(shape);
+        const breaks = [domainStart, ...getShapeRoots(shape), domainEnd]
+          .filter(value => value >= domainStart - EPS && value <= domainEnd + EPS)
+          .sort((a, b) => a - b)
+          .filter((value, index, array) => index === 0 || Math.abs(value - array[index - 1]) > 1e-8);
+
+        const segments = [];
+
+        for (let i = 0; i < breaks.length - 1; i += 1) {
+          const xStart = breaks[i];
+          const xEnd = breaks[i + 1];
+          if (xEnd - xStart < EPS) continue;
+          const xMid = (xStart + xEnd) / 2;
+          const yMid = evaluateShapeAt(shape, xMid);
+          const sign = Math.abs(yMid) < 1e-10 ? 0 : Math.sign(yMid);
+          if (sign === 0) continue;
+
+          // Positive and negative signed contributions are split into separate
+          // filled regions so the visualization shows net signed area clearly.
+          segments.push({
+            sign,
+            xStart,
+            xEnd,
+            topBoundary: sampleTopBoundary(shape, xStart, xEnd)
+          });
+        }
+
+        return segments;
+      }
+
+      function sampledFunctionSegments(preset) {
+        const samples = 900;
+        const points = [];
+        for (let i = 0; i <= samples; i += 1) {
+          const x = preset.view.xMin + ((preset.view.xMax - preset.view.xMin) * i) / samples;
+          const y = preset.evaluate(x);
+          if (!Number.isFinite(y)) continue;
+          points.push([x, y]);
+        }
+        return [points];
+      }
+
+      function renderShapePath(segment, view) {
+        const axisY = yToSvg(0, view);
+        const startX = xToSvg(segment.xStart, view);
+        const endX = xToSvg(segment.xEnd, view);
+        const topPoints = segment.topBoundary.map(([x, y]) => [xToSvg(x, view), yToSvg(y, view)]);
+        const pathPoints = [
+          [startX, axisY],
+          ...topPoints,
+          [endX, axisY],
+          [startX, axisY]
+        ];
+        return makePath(pathPoints);
+      }
+
+      function renderPlot(preset, approximationData) {
+        const view = preset.view;
+        svg.innerHTML = '';
+
+        const defs = createSvgElement('defs');
+        const clipPath = createSvgElement('clipPath', { id: 'plotClip' });
+        clipPath.appendChild(createSvgElement('rect', {
+          x: PLOT_LEFT,
+          y: PLOT_TOP,
+          width: PLOT_WIDTH,
+          height: PLOT_HEIGHT,
+          rx: 18,
+          ry: 18
+        }));
+        defs.appendChild(clipPath);
+        svg.appendChild(defs);
+
+        svg.appendChild(createSvgElement('rect', {
+          x: PLOT_LEFT,
+          y: PLOT_TOP,
+          width: PLOT_WIDTH,
+          height: PLOT_HEIGHT,
+          fill: 'rgba(7, 17, 31, 0.82)',
+          rx: 18,
+          ry: 18,
+          stroke: 'rgba(112, 147, 204, 0.26)'
+        }));
+
+        const gridGroup = createSvgElement('g');
+        for (let x = Math.ceil(view.xMin); x <= Math.floor(view.xMax); x += 1) {
+          const xPos = xToSvg(x, view);
+          gridGroup.appendChild(createSvgElement('line', {
+            x1: xPos,
+            y1: PLOT_TOP,
+            x2: xPos,
+            y2: PLOT_BOTTOM,
+            stroke: 'var(--grid)',
+            'stroke-width': 1
+          }));
+        }
+        for (let y = Math.ceil(view.yMin); y <= Math.floor(view.yMax); y += 1) {
+          const yPos = yToSvg(y, view);
+          gridGroup.appendChild(createSvgElement('line', {
+            x1: PLOT_LEFT,
+            y1: yPos,
+            x2: PLOT_RIGHT,
+            y2: yPos,
+            stroke: 'var(--grid)',
+            'stroke-width': 1
+          }));
+        }
+        svg.appendChild(gridGroup);
+
+        const axesGroup = createSvgElement('g');
+        if (view.xMin <= 0 && view.xMax >= 0) {
+          axesGroup.appendChild(createSvgElement('line', {
+            x1: xToSvg(0, view),
+            y1: PLOT_TOP,
+            x2: xToSvg(0, view),
+            y2: PLOT_BOTTOM,
+            stroke: 'var(--axis)',
+            'stroke-width': 2
+          }));
+        }
+        if (view.yMin <= 0 && view.yMax >= 0) {
+          axesGroup.appendChild(createSvgElement('line', {
+            x1: PLOT_LEFT,
+            y1: yToSvg(0, view),
+            x2: PLOT_RIGHT,
+            y2: yToSvg(0, view),
+            stroke: 'var(--axis)',
+            'stroke-width': 2
+          }));
+        }
+        svg.appendChild(axesGroup);
+
+        const plotLayer = createSvgElement('g', { 'clip-path': 'url(#plotClip)' });
+
+        approximationData.shapes.forEach(shape => {
+          buildSignedShapeSegments(shape).forEach(segment => {
+            plotLayer.appendChild(createSvgElement('path', {
+              d: renderShapePath(segment, view),
+              fill: segment.sign > 0 ? 'var(--positive-fill)' : 'var(--negative-fill)',
+              stroke: segment.sign > 0 ? 'var(--positive-stroke)' : 'var(--negative-stroke)',
+              'stroke-width': 2.4,
+              'stroke-linejoin': 'round',
+              'stroke-linecap': 'round'
+            }));
+          });
+        });
+
+        sampledFunctionSegments(preset).forEach(segment => {
+          plotLayer.appendChild(createSvgElement('path', {
+            d: makePath(segment.map(([x, y]) => [xToSvg(x, view), yToSvg(y, view)])),
+            fill: 'none',
+            stroke: 'var(--curve)',
+            'stroke-width': 4,
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round'
+          }));
+        });
+
+        approximationData.samples.forEach(point => {
+          plotLayer.appendChild(createSvgElement('circle', {
+            cx: xToSvg(point.x, view),
+            cy: yToSvg(point.y, view),
+            r: 4.8,
+            fill: 'var(--sample-point)',
+            stroke: 'rgba(7, 17, 31, 0.92)',
+            'stroke-width': 2.2
+          }));
+        });
+
+        svg.appendChild(plotLayer);
+
+        svg.appendChild(createSvgElement('text', {
+          x: (PLOT_LEFT + PLOT_RIGHT) / 2,
+          y: SVG_SIZE - 14,
+          class: 'plot-label',
+          'text-anchor': 'middle'
+        })).textContent = 'x';
+
+        const yLabel = createSvgElement('text', {
+          x: 22,
+          y: (PLOT_TOP + PLOT_BOTTOM) / 2,
+          class: 'plot-label',
+          'text-anchor': 'middle',
+          transform: `rotate(-90 22 ${(PLOT_TOP + PLOT_BOTTOM) / 2})`
+        });
+        yLabel.textContent = 'y = f(x)';
+        svg.appendChild(yLabel);
+      }
+
+      function renderInfo(preset, approximationData) {
+        const error = Math.abs(approximationData.approximation - preset.exactIntegral);
+        methodReadout.textContent = approximationData.methodLabel;
+        formulaLine.textContent = approximationData.formulaText;
+        approxValue.textContent = formatNumber(approximationData.approximation);
+        exactValue.textContent = formatNumber(preset.exactIntegral);
+        errorValue.textContent = formatNumber(error);
+        dxValue.textContent = formatNumber(approximationData.dx);
+        nValue.textContent = String(state.n);
+      }
+
+      function syncControls() {
+        state.n = enforceValidN(state.methodId, state.n);
+        functionSelect.value = state.presetId;
+        methodSelect.value = state.methodId;
+        nSlider.value = String(state.n);
+        nValue.textContent = String(state.n);
+      }
+
+      function render() {
+        syncControls();
+        const preset = getPreset();
+        const approximationData = buildApproximation(preset, state.methodId, state.n);
+        renderPlot(preset, approximationData);
+        renderInfo(preset, approximationData);
+      }
+
+      functionSelect.addEventListener('change', () => {
+        state.presetId = functionSelect.value;
+        state.n = enforceValidN(state.methodId, 6);
+        render();
+      });
+
+      methodSelect.addEventListener('change', () => {
+        state.methodId = methodSelect.value;
+        state.n = enforceValidN(state.methodId, state.n);
+        render();
+      });
+
+      nSlider.addEventListener('input', () => {
+        state.n = enforceValidN(state.methodId, Number(nSlider.value));
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
